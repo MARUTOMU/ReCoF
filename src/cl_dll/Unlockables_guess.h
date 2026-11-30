@@ -9,6 +9,8 @@ using namespace vgui;
 
 #define MAX_UNLOCKABLES_guess	22	// 21 are used
 
+class CJpUnlockLabel;
+
 class CUnlockables : public Panel
 {
 public:
@@ -28,7 +30,7 @@ public:
 	int		m_iArmed_guess;					// 0xc0, 1 + index of the item under the cursor, 0 for none
 	float	m_flNextClick_guess;			// 0xc4, ActionSignal ignores clicks before this time; never written in 1.6a
 	ColorButton	*m_pItemButton_guess[MAX_UNLOCKABLES_guess];	// 0xc8
-	Label	*m_pTextLabel_guess;			// 0x120, description of the item under the cursor
+	CJpUnlockLabel	*m_pTextLabel_guess;			// 0x120, description of the item under the cursor
 	ColorButton	*m_pBackButton_guess;		// 0x124
 	Image	*m_pLockedImage_guess[MAX_UNLOCKABLES_guess];	// 0x128, gfx/vgui/unlockables/unlockables_locked.tga
 	ImagePanel	*m_pLockedPanel_guess[MAX_UNLOCKABLES_guess];	// 0x180, hidden once the item is unlocked

@@ -429,8 +429,26 @@ static void JpApplyUiLanguage( bool japanese )
 		"page1.BMP", "page2.BMP", "page3.BMP", "page4.BMP", "page5.BMP"
 	};
 	static const char *oneTex[] = { "tex1.BMP" };
+	static const char *cutPhoneTex[] = { "tex1.bmp", "mess2.bmp" };
+	static const char *propPhoneTex[] = { "tex1.bmp", "fullbright_mess2.bmp" };
+	static const char *mess2Tex[] = { "mess2.bmp" };
+	static const char *devTex[] = { "dev_text_fullbright.bmp" };
 	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/weapons/mobile/v_mobile.mdl",
 		"v_mobile_textures.bin", phoneTex, 9 );
+	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/cutscene/player3.mdl",
+		"player3_textures.bin", cutPhoneTex, 2 );
+	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/cutscene/mobileprop.mdl",
+		"mobileprop_textures.bin", propPhoneTex, 2 );
+	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/cutscene/Drew1.mdl",
+		"drew1_textures.bin", cutPhoneTex, 2 );
+	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/cutscene/player4.mdl",
+		"player4_textures.bin", mess2Tex, 1 );
+	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/collab/intro_customphone.mdl",
+		"intro_customphone_textures.bin", propPhoneTex, 2 );
+	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/weapons/booklaser/v_booklazer.mdl",
+		"booklazer_textures.bin", oneTex, 1 );
+	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/developer_commentary.mdl",
+		"developer_commentary_textures.bin", devTex, 1 );
 	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/bookmenu.mdl",
 		"bookmenu_textures.bin", bookTex, 5 );
 	JpUiApplyMdl( gameRoot, lang, "cryoffear/models/Props/Blandat/e1pages1.mdl",

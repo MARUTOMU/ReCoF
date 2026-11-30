@@ -10,8 +10,162 @@
 #include "GameMenu_guess.h"
 #include "BookMenu_guess.h"
 #include "..\game_shared\vgui_loadtga.h"
+#include "jp_subtitle_render.h"
+#include "VGUI_SurfaceBase.h"
+#include <stdlib.h>
 
 extern int iMenuMode_guess;
+
+
+// ---------------------------------------------------------------------------
+// JP-MOD: unlockables description label with Japanese rendering.
+// The retail VGUI font has no Japanese glyphs, so in Japanese mode the
+// label stores the translated string and paints it with the shared JP
+// glyph renderer (same pattern as CNoteDocument::paint). Any failure
+// falls back to the retail Label paint.
+// ---------------------------------------------------------------------------
+
+extern cvar_t *jp_poc;
+
+static const char *JpTranslateUnlockText( const char *en, char *buf, int cbBuf )
+{
+	const char *jp = JpLookupUiText( en );
+	if ( jp )
+		return jp;
+	// Dynamic line: "Nightvision - press <KEY> to enable."
+	const char *pre = "Nightvision - press ";
+	const char *suf = " to enable.";
+	size_t lp = strlen( pre ), ls = strlen( suf ), le = strlen( en );
+	if ( le > lp + ls && strncmp( en, pre, lp ) == 0 && strcmp( en + le - ls, suf ) == 0 )
+	{
+		char key[64];
+		size_t kl = le - lp - ls;
+		if ( kl >= sizeof( key ) )
+			kl = sizeof( key ) - 1;
+		memcpy( key, en + lp, kl );
+		key[kl] = '\0';
+		snprintf( buf, cbBuf, "\343\203\212\343\202\244\343\203\210\343\203\223\343\202\270\343\203\247\343\203\263\357\274\210%s\343\202\255\343\203\274\343\201\247\346\234\211\345\212\271\345\214\226\357\274\211", key );
+		return buf;
+	}
+	return 0;
+}
+
+class CJpUnlockLabel : public Label
+{
+public:
+	CJpUnlockLabel( const char *text, int x, int y, int wide, int tall )
+		: Label( text, x, y, wide, tall )
+	{
+		m_szJpText[0] = '\0';
+		m_bJpText = false;
+		m_iJpFontTall = 20;
+	}
+
+	void SetJpFontTall( int tall ) { m_iJpFontTall = tall; }
+
+	void setText( const char *text )
+	{
+		m_bJpText = false;
+		m_szJpText[0] = '\0';
+		if ( text && text[0] && jp_poc && jp_poc->value != 0.0f )
+		{
+			char buf[256];
+			const char *jp = JpTranslateUnlockText( text, buf, sizeof( buf ) );
+			if ( jp )
+			{
+				strncpy( m_szJpText, jp, sizeof( m_szJpText ) - 1 );
+				m_szJpText[sizeof( m_szJpText ) - 1] = '\0';
+				m_bJpText = true;
+				Label::setText( "" );
+				return;
+			}
+		}
+		Label::setText( text );
+	}
+
+	virtual void paint()
+	{
+		if ( m_bJpText && JpPaintText() )
+			return;
+		Label::paint();
+	}
+
+private:
+	bool JpPaintText()
+	{
+		int pixelHeight = m_iJpFontTall;
+		if ( pixelHeight < 8 )
+			pixelHeight = 20;
+		if ( !JpSharedInitFont( pixelHeight ) )
+			return false;
+		int wide, tall;
+		getSize( wide, tall );
+		float fWidth = JpSharedMeasure( m_szJpText );
+		if ( fWidth <= 0 )
+			return false;
+		int fr, fg, fb, fa;
+		getFgColor( fr, fg, fb, fa );
+		int baseline = ( tall - pixelHeight ) / 2 + JpSharedAscentPx();
+		const unsigned char *str = (const unsigned char *)m_szJpText;
+		int len = (int)strlen( m_szJpText );
+		for ( int pass = 0; pass < 2; pass++ )
+		{
+			int ox = ( pass == 0 ) ? 1 : 0;
+			int oy = ( pass == 0 ) ? 1 : 0;
+			int cr = ( pass == 0 ) ? 0 : fr;
+			int cg = ( pass == 0 ) ? 0 : fg;
+			int cb = ( pass == 0 ) ? 0 : fb;
+			float penX = ( wide - fWidth ) / 2.0f;
+			int pos = 0;
+			while ( pos < len )
+			{
+				int cp;
+				if ( !JpSharedDecodeUtf8( str, len, pos, cp ) )
+					break;
+				const JpGlyph *g = JpSharedGlyphMetrics( cp );
+				if ( !g )
+					return false;
+				if ( g->texId < 0 )
+				{
+					unsigned char *rgba = NULL;
+					if ( JpSharedGlyphBitmap( cp, &rgba ) )
+					{
+						if ( rgba )
+						{
+							int texId = getSurfaceBase()->createNewTextureID();
+							if ( texId > 0 )
+							{
+								drawSetTextureRGBA( texId, (const char *)rgba, g->w, g->h );
+								JpSharedSetGlyphTexture( g, texId );
+							}
+							else
+								JpSharedSetGlyphTexture( g, 0 );
+							free( rgba );
+						}
+						else
+							JpSharedSetGlyphTexture( g, 0 );
+					}
+					else
+						JpSharedSetGlyphTexture( g, 0 );
+				}
+				if ( g->texId > 0 && g->w > 0 && g->h > 0 )
+				{
+					int dx = (int)( penX + 0.5f ) + g->xoff + ox;
+					int dy = baseline + g->yoff + oy;
+					drawSetTexture( g->texId );
+					drawSetColor( cr, cg, cb, 0 );
+					drawTexturedRect( dx, dy, dx + g->w, dy + g->h );
+				}
+				penX += g->adv;
+			}
+		}
+		return true;
+	}
+
+	char m_szJpText[256];
+	bool m_bJpText;
+	int m_iJpFontTall;
+};
 
 CUnlockables::CUnlockables() : Panel( 0, 0, ScreenWidth, ScreenHeight )
 {
@@ -38,11 +192,12 @@ CUnlockables::CUnlockables() : Panel( 0, 0, ScreenWidth, ScreenHeight )
 	SchemeHandle_t hCreditsScheme = pSchemes->getSchemeHandle( "credits" );
 	Font *pFont = pSchemes->getFont( hCreditsScheme );
 
-	m_pTextLabel_guess = new Label( "", 126, 428, 549, 47 );
+	m_pTextLabel_guess = new CJpUnlockLabel( "", 126, 428, 549, 47 );
 	m_pTextLabel_guess->setParent( m_pMenu_guess );
 	m_pTextLabel_guess->setBgColor( 0, 0, 0, 255 );
 	m_pTextLabel_guess->setFgColor( 255, 255, 255, 0 );
 	m_pTextLabel_guess->setFont( pFont );
+	m_pTextLabel_guess->SetJpFontTall( pFont ? pFont->getTall() : 0 );
 	m_pTextLabel_guess->setContentAlignment( Label::a_center );
 
 	m_pBackButton_guess = new ColorButton( "", 304, 503, 192, 54, false, false );

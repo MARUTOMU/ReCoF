@@ -62,6 +62,9 @@ const char *JpLookupNoteLine(const char *pszFile, int iLine);
 // Japanese text of a titles.txt message: full English message text
 // (newlines as \n). NULL when there is no translation.
 const char *JpLookupTitle(const char *pszEnglish);
+// Fixed UI strings (unlockables descriptions, menu buttons). NULL when
+// there is no translation.
+const char *JpLookupUiText(const char *pszEnglish);
 
 // Japanese text of a map-embedded (BSP entity) string: full English text.
 // NULL when there is no translation.
@@ -77,7 +80,7 @@ const char *JpLookupHintLine(const char *pszEnglish);
 // JP title draw request: message.cpp (CHudMessage::MessageDrawScan) fills
 // this in, CHUDControl::paint() consumes and draws it (SurfaceBase draw
 // methods are protected, so titles cannot draw from the HUD element).
-#define JP_TITLE_MAX_LINES 4
+#define JP_TITLE_MAX_LINES 8
 struct JpTitleRequest
 {
 	bool bActive;

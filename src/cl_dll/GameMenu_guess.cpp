@@ -14,6 +14,9 @@
 #include "Unlockables_guess.h"
 #include "VGUIExtraMenu_guess.h"
 #include "Language_guess.h"
+#include "jp_subtitle_render.h"
+#include "VGUI_SurfaceBase.h"
+#include <stdlib.h>
 #include "Difficulty_guess.h"
 #include "rc_version.h"
 #include "..\game_shared\vgui_loadtga.h"
@@ -36,6 +39,113 @@ void IrrKlangPlayMP3_guess( const char *pszFile );
 void IrrKlangSetLoop_guess( bool bLoop );
 
 const char *GetVersion_guess();
+
+
+// ---------------------------------------------------------------------------
+// JP-MOD: ColorButton that paints its caption with the shared JP glyph
+// renderer when a Japanese translation exists for the caption (used for
+// the custom campaign "Cancel" button). Retail paint is kept otherwise.
+// ---------------------------------------------------------------------------
+
+extern cvar_t *jp_poc;
+
+class CJpColorButton : public ColorButton
+{
+public:
+	CJpColorButton( const char *text, int x, int y, int wide, int tall, bool bNoHighlight, bool bFlat )
+		: ColorButton( text, x, y, wide, tall, bNoHighlight, bFlat )
+	{
+		strncpy( m_szOrigText, text ? text : "", sizeof( m_szOrigText ) - 1 );
+		m_szOrigText[sizeof( m_szOrigText ) - 1] = '\0';
+	}
+
+	virtual void paint()
+	{
+		const char *jp = 0;
+		if ( jp_poc && jp_poc->value != 0.0f )
+			jp = JpLookupUiText( m_szOrigText );
+		if ( !jp )
+		{
+			ColorButton::paint();
+			return;
+		}
+		Label::setText( "" );
+		ColorButton::paint();
+		CommandButton::setText( m_szOrigText );
+		JpPaintCaption( jp );
+	}
+
+private:
+	void JpPaintCaption( const char *jpText )
+	{
+		const int pixelHeight = 20;
+		if ( !JpSharedInitFont( pixelHeight ) )
+			return;
+		int wide, tall;
+		getSize( wide, tall );
+		float fWidth = JpSharedMeasure( jpText );
+		if ( fWidth <= 0 )
+			return;
+		int fr, fg, fb, fa;
+		getFgColor( fr, fg, fb, fa );
+		int baseline = ( tall - pixelHeight ) / 2 + JpSharedAscentPx();
+		const unsigned char *str = (const unsigned char *)jpText;
+		int len = (int)strlen( jpText );
+		for ( int pass = 0; pass < 2; pass++ )
+		{
+			int ox = ( pass == 0 ) ? 1 : 0;
+			int oy = ( pass == 0 ) ? 1 : 0;
+			int cr = ( pass == 0 ) ? 0 : fr;
+			int cg = ( pass == 0 ) ? 0 : fg;
+			int cb = ( pass == 0 ) ? 0 : fb;
+			float penX = ( wide - fWidth ) / 2.0f;
+			int pos = 0;
+			while ( pos < len )
+			{
+				int cp;
+				if ( !JpSharedDecodeUtf8( str, len, pos, cp ) )
+					break;
+				const JpGlyph *g = JpSharedGlyphMetrics( cp );
+				if ( !g )
+					return;
+				if ( g->texId < 0 )
+				{
+					unsigned char *rgba = NULL;
+					if ( JpSharedGlyphBitmap( cp, &rgba ) )
+					{
+						if ( rgba )
+						{
+							int texId = getSurfaceBase()->createNewTextureID();
+							if ( texId > 0 )
+							{
+								drawSetTextureRGBA( texId, (const char *)rgba, g->w, g->h );
+								JpSharedSetGlyphTexture( g, texId );
+							}
+							else
+								JpSharedSetGlyphTexture( g, 0 );
+							free( rgba );
+						}
+						else
+							JpSharedSetGlyphTexture( g, 0 );
+					}
+					else
+						JpSharedSetGlyphTexture( g, 0 );
+				}
+				if ( g->texId > 0 && g->w > 0 && g->h > 0 )
+				{
+					int dx = (int)( penX + 0.5f ) + g->xoff + ox;
+					int dy = baseline + g->yoff + oy;
+					drawSetTexture( g->texId );
+					drawSetColor( cr, cg, cb, 0 );
+					drawTexturedRect( dx, dy, dx + g->w, dy + g->h );
+				}
+				penX += g->adv;
+			}
+		}
+	}
+
+	char m_szOrigText[64];
+};
 
 CGameMenu::CGameMenu() : Panel( 0, 0, ScreenWidth, ScreenHeight )
 {
@@ -260,7 +370,7 @@ CGameMenu::CGameMenu() : Panel( 0, 0, ScreenWidth, ScreenHeight )
 	m_pAuthorLabel_guess->setFont( m_pCreditsFont_guess );
 	m_pAuthorLabel_guess->setContentAlignment( Label::a_east );
 
-	m_pCancelButton_guess = new ColorButton( "Cancel", 0, ScreenHeight / 2 + 262, iCancelWide, 32, false, true );
+	m_pCancelButton_guess = new CJpColorButton( "Cancel", 0, ScreenHeight / 2 + 262, iCancelWide, 32, false, true );
 	m_pCancelButton_guess->setParent( this );
 	m_pCancelButton_guess->addActionSignal( new CGameMenuHandler_Command( this, 11 ) );
 	m_pCancelButton_guess->setVisible( false );
