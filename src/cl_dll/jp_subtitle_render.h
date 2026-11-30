@@ -66,6 +66,12 @@ const char *JpLookupTitle(const char *pszEnglish);
 // Japanese text of a map-embedded (BSP entity) string: full English text.
 // NULL when there is no translation.
 const char *JpLookupMapText(const char *pszEnglish);
+// Build #47: normalized retry (whitespace / surrounding-quote tolerant)
+// across the subtitle, title and map tables. NULL when no translation.
+const char *JpLookupNormalized(const char *pszEnglish);
+// Build #47: translate a server-composed dynamic message (pickup /
+// archive formats from hl.dll) into Japanese. False when not dynamic.
+bool JpTranslateDynamicMessage(const char *pszEnglish, char *pszOut, int cbOut);
 const char *JpLookupHintLine(const char *pszEnglish);
 
 // JP title draw request: message.cpp (CHudMessage::MessageDrawScan) fills

@@ -260,6 +260,8 @@ void GetCurrentPath( char *path )
 const char *JpLookupItemName( const char *pszFile );	// JP-MOD (jp_subtitle_render.cpp)
 const char *JpLookupMapText( const char *pszEnglish );	// JP-MOD (jp_subtitle_render.cpp)
 const char *JpLookupSubtitle( const char *pszEnglish );	// JP-MOD (jp_subtitle_render.cpp)
+const char *JpLookupNormalized( const char *pszEnglish );	// JP-MOD (jp_subtitle_render.cpp)
+bool JpTranslateDynamicMessage( const char *pszEnglish, char *pszOut, int cbOut );	// JP-MOD (jp_subtitle_render.cpp)
 
 char *CHud::CheckItem( char *pszName, char *pszFile )
 {
@@ -783,6 +785,16 @@ int CHud :: MsgFunc_ProFont( const char *pszName, int iSize, void *pbuf )
 			const char *pszJp = JpLookupSubtitle( szText );
 			if ( !pszJp )
 				pszJp = JpLookupMapText( szText );
+			// JP-MOD (build #47): shape-tolerant retry, then the dynamic
+			// pickup / archive message formats.
+			if ( !pszJp )
+				pszJp = JpLookupNormalized( szText );
+			if ( !pszJp )
+			{
+				static char szDyn[256];
+				if ( JpTranslateDynamicMessage( szText, szDyn, sizeof(szDyn) ) )
+					pszJp = szDyn;
+			}
 			if ( pszJp )
 			{
 				strncpy( szText, pszJp, sizeof(szText) - 1 );

@@ -283,6 +283,9 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 				szTrim[--iTrimLen] = 0;
 			pszJpTitle = JpLookupMapText( szTrim );
 		}
+		// JP-MOD (build #47): shape-tolerant retry across all tables.
+		if ( !pszJpTitle )
+			pszJpTitle = JpLookupNormalized( pMessage->pMessage );
 		if ( pszJpTitle )
 		{
 			float flFadeIn = pMessage->fadein;

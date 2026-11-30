@@ -1949,6 +1949,201 @@ const char *JpLookupMapText( const char *pszEnglish )
 }
 
 
+
+// ---------------------------------------------------------------------------
+// JP-MOD (build #47): normalized fallback + dynamic message translation
+//
+// Two gaps the exact-match tables cannot cover:
+// 1. The same line delivered in a slightly different shape than the table
+//    key. Example: the intro-movie SMS "Look to the right." — the phone
+//    message key carries surrounding double quotes, the movie sender does
+//    not. JpLookupNormalized retries with whitespace trimmed and one pair
+//    of surrounding double quotes stripped on both sides.
+// 2. Messages the server composes at runtime from format strings inside
+//    hl.dll (verified against the retail binary):
+//      Picked up a %s magazine with %i rounds   (and the "an" variant)
+//      Picked up a box of %i revolver rounds / rifle rounds / shells
+//      Picked up a flare / Picked up a syringe
+//      Archived "%s"
+//    JpTranslateDynamicMessage renders them in the decided JP style:
+//    pickups as "<item> wo te ni ireta", archives as "<title> wo kiroku".
+// ---------------------------------------------------------------------------
+
+static bool JpNormalizeLine( const char *pszIn, char *pszOut, size_t cbOut )
+{
+	bool bQuoted = false;
+	if ( cbOut == 0 )
+		return false;
+	pszOut[0] = 0;
+	if ( !pszIn )
+		return false;
+	const char *p = pszIn;
+	while ( *p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' )
+		p++;
+	size_t len = strlen( p );
+	while ( len > 0 && ( p[len - 1] == ' ' || p[len - 1] == '\t' || p[len - 1] == '\r' || p[len - 1] == '\n' ) )
+		len--;
+	if ( len >= 2 && p[0] == '"' && p[len - 1] == '"' )
+	{
+		bQuoted = true;
+		p++;
+		len -= 2;
+		while ( len > 0 && ( *p == ' ' || *p == '\t' ) ) { p++; len--; }
+		while ( len > 0 && ( p[len - 1] == ' ' || p[len - 1] == '\t' ) )
+			len--;
+	}
+	if ( len >= cbOut )
+		len = cbOut - 1;
+	memcpy( pszOut, p, len );
+	pszOut[len] = 0;
+	return bQuoted;
+}
+
+template <typename T>
+static const char *JpScanTableNormalized( const T *pTable, unsigned int n, const char *pszWant, bool bWantQuoted, char *pszScratch, size_t cbScratch )
+{
+	char szKey[512];
+	for ( unsigned int i = 0; i < n; i++ )
+	{
+		JpNormalizeLine( pTable[i].en, szKey, sizeof(szKey) );
+		if ( strcmp( szKey, pszWant ) != 0 )
+			continue;
+		char szJp[512];
+		bool bJpQuoted = JpNormalizeLine( pTable[i].jp, szJp, sizeof(szJp) );
+		if ( bJpQuoted && !bWantQuoted )
+		{
+			strncpy( pszScratch, szJp, cbScratch - 1 );
+			pszScratch[cbScratch - 1] = 0;
+			return pszScratch;
+		}
+		return pTable[i].jp;
+	}
+	return 0;
+}
+
+const char *JpLookupNormalized( const char *pszEnglish )
+{
+	static char szScratch[512];
+	char szWant[512];
+	if ( !pszEnglish )
+		return 0;
+	bool bWantQuoted = JpNormalizeLine( pszEnglish, szWant, sizeof(szWant) );
+	if ( !szWant[0] )
+		return 0;
+	const char *pszHit = JpScanTableNormalized( g_jpSubTable, (unsigned int)( sizeof(g_jpSubTable) / sizeof(g_jpSubTable[0]) ), szWant, bWantQuoted, szScratch, sizeof(szScratch) );
+	if ( pszHit )
+		return pszHit;
+	pszHit = JpScanTableNormalized( g_jpTitles, (unsigned int)( sizeof(g_jpTitles) / sizeof(g_jpTitles[0]) ), szWant, bWantQuoted, szScratch, sizeof(szScratch) );
+	if ( pszHit )
+		return pszHit;
+	pszHit = JpScanTableNormalized( g_jpMapTexts, (unsigned int)( sizeof(g_jpMapTexts) / sizeof(g_jpMapTexts[0]) ), szWant, bWantQuoted, szScratch, sizeof(szScratch) );
+	return pszHit;
+}
+
+// Weapon ids as they arrive inside the magazine pickup formats.
+static const JpTitleEntry g_jpMagazineNames[] = {
+	{ "glock", "\343\202\260\343\203\255\343\203\203\343\202\257" },
+	{ "m16", "M16" },
+	{ "famas", "FAMAS" },
+	{ "tmp", "TMP" },
+	{ "mp5", "MP5" },
+	{ "vp70", "VP70" },
+	{ "p345", "P345" },
+	{ "g43", "G43" },
+};
+
+// Document titles as they arrive inside Archived "%s" (note file line 1).
+static const JpTitleEntry g_jpDocNames[] = {
+	{ "My secret note #1", "\347\247\230\345\257\206\343\201\256\343\203\241\343\203\242 #1" },
+	{ "My secret note #2", "\347\247\230\345\257\206\343\201\256\343\203\241\343\203\242 #2" },
+	{ "My secret note #3", "\347\247\230\345\257\206\343\201\256\343\203\241\343\203\242 #3" },
+	{ "My secret note #4", "\347\247\230\345\257\206\343\201\256\343\203\241\343\203\242 #4" },
+	{ "To the Janitor", "\347\256\241\347\220\206\344\272\272\343\201\225\343\202\223\343\201\270" },
+	{ "Ripped Magazine Article", "\347\240\264\343\202\214\343\201\237\351\233\221\350\252\214\343\201\256\350\250\230\344\272\213" },
+	{ "Purnell Note", "\343\203\221\343\203\274\343\203\215\343\203\253\343\201\256\343\203\241\343\203\242" },
+	{ "Personal note", "\345\200\213\344\272\272\347\232\204\343\201\252\343\203\241\343\203\242" },
+	{ "My life.", "\347\247\201\343\201\256\344\272\272\347\224\237\343\200\202" },
+};
+
+static const char *JpNameFromTable( const JpTitleEntry *pTable, unsigned int n, const char *pszName )
+{
+	for ( unsigned int i = 0; i < n; i++ )
+	{
+		if ( strcmp( pTable[i].en, pszName ) == 0 )
+			return pTable[i].jp;
+	}
+	return pszName;
+}
+
+bool JpTranslateDynamicMessage( const char *pszEnglish, char *pszOut, int cbOut )
+{
+	if ( !pszEnglish || !pszOut || cbOut <= 0 )
+		return false;
+	char szName[128];
+	int iRounds = 0;
+	// Magazine pickups: try the "an" form first so its %s cannot swallow
+	// the article of the "a" form.
+	if ( sscanf( pszEnglish, "Picked up an %127s magazine with %i rounds", szName, &iRounds ) == 2 ||
+	     sscanf( pszEnglish, "Picked up a %127s magazine with %i rounds", szName, &iRounds ) == 2 )
+	{
+		const char *pszJpName = JpNameFromTable( g_jpMagazineNames, (unsigned int)( sizeof(g_jpMagazineNames) / sizeof(g_jpMagazineNames[0]) ), szName );
+		char szBuf[256];
+		sprintf( szBuf, "%s\343\201\256\343\203\236\343\202\254\343\202\270\343\203\263\343\202\222\346\211\213\343\201\253\345\205\245\343\202\214\343\201\237\357\274\210%i\347\231\272\357\274\211", pszJpName, iRounds );
+		strncpy( pszOut, szBuf, cbOut - 1 );
+		pszOut[cbOut - 1] = 0;
+		return true;
+	}
+	if ( sscanf( pszEnglish, "Picked up a box of %i revolver rounds", &iRounds ) == 1 )
+	{
+		char szBuf[256];
+		sprintf( szBuf, "\343\203\252\343\203\234\343\203\253\343\203\220\343\203\274\343\201\256\345\274\276\350\226\254\343\202\222\346\211\213\343\201\253\345\205\245\343\202\214\343\201\237\357\274\210%i\347\231\272\357\274\211", iRounds );
+		strncpy( pszOut, szBuf, cbOut - 1 );
+		pszOut[cbOut - 1] = 0;
+		return true;
+	}
+	if ( sscanf( pszEnglish, "Picked up a box of %i rifle rounds", &iRounds ) == 1 )
+	{
+		char szBuf[256];
+		sprintf( szBuf, "\343\203\251\343\202\244\343\203\225\343\203\253\343\201\256\345\274\276\350\226\254\343\202\222\346\211\213\343\201\253\345\205\245\343\202\214\343\201\237\357\274\210%i\347\231\272\357\274\211", iRounds );
+		strncpy( pszOut, szBuf, cbOut - 1 );
+		pszOut[cbOut - 1] = 0;
+		return true;
+	}
+	if ( sscanf( pszEnglish, "Picked up a box of %i shells", &iRounds ) == 1 )
+	{
+		char szBuf[256];
+		sprintf( szBuf, "\343\202\267\343\203\247\343\203\203\343\203\210\343\202\254\343\203\263\343\201\256\345\274\276\350\226\254\343\202\222\346\211\213\343\201\253\345\205\245\343\202\214\343\201\237\357\274\210%i\347\231\272\357\274\211", iRounds );
+		strncpy( pszOut, szBuf, cbOut - 1 );
+		pszOut[cbOut - 1] = 0;
+		return true;
+	}
+	if ( strcmp( pszEnglish, "Picked up a flare" ) == 0 )
+	{
+		strncpy( pszOut, "\351\235\236\345\270\270\347\224\250\343\203\225\343\203\254\343\202\242\343\202\222\346\211\213\343\201\253\345\205\245\343\202\214\343\201\237", cbOut - 1 );
+		pszOut[cbOut - 1] = 0;
+		return true;
+	}
+	if ( strcmp( pszEnglish, "Picked up a syringe" ) == 0 )
+	{
+		strncpy( pszOut, "\343\203\242\343\203\253\343\203\222\343\203\215\346\263\250\345\260\204\345\231\250\343\202\222\346\211\213\343\201\253\345\205\245\343\202\214\343\201\237", cbOut - 1 );
+		pszOut[cbOut - 1] = 0;
+		return true;
+	}
+	{
+		char szDoc[256];
+		if ( sscanf( pszEnglish, "Archived \"%255[^\"]\"", szDoc ) == 1 )
+		{
+			const char *pszJpName = JpNameFromTable( g_jpDocNames, (unsigned int)( sizeof(g_jpDocNames) / sizeof(g_jpDocNames[0]) ), szDoc );
+			char szBuf[512];
+			sprintf( szBuf, "\343\200\216%s\343\200\217\343\202\222\350\250\230\351\214\262\343\201\227\343\201\237", pszJpName );
+			strncpy( pszOut, szBuf, cbOut - 1 );
+			pszOut[cbOut - 1] = 0;
+			return true;
+		}
+	}
+	return false;
+}
+
 // ---------------------------------------------------------------------------
 // JP hint / objective lines (keyed by the raw hints.txt line value,
 // '*' key token intact; ParseHintTokens translates before its own
